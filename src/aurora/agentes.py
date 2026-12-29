@@ -24,6 +24,8 @@ consulta a tool, e apenas os artigos do assunto perguntado.
 from __future__ import annotations
 
 from google.adk.agents import LlmAgent
+from google.adk.models.google_llm import Gemini
+from google.genai import types
 
 from . import config, dominio
 from .tools import (
@@ -36,6 +38,29 @@ from .tools import (
     reservar_area,
 )
 from .tools.reservas import listar_areas
+
+
+def _modelo() -> Gemini:
+    """Modelo Gemini com retry para as falhas transitórias do provedor.
+
+    O Gemini devolve `503 UNAVAILABLE` ("high demand ... try again later") com
+    alguma frequência, e uma execução que atravessa quatro agentes faz várias
+    chamadas por mensagem. Sem retry, um pico momentâneo do provedor vira erro
+    500 na API — um problema que não tem relação com o condomínio. O retry é
+    configurado aqui, na chamada HTTP do cliente, e não repetindo a mensagem do
+    morador: repetir a invocação duplicaria o evento da conversa.
+    """
+    return Gemini(
+        model=config.MODELO,
+        retry_options=types.HttpRetryOptions(
+            attempts=6,
+            initial_delay=2.0,
+            max_delay=30.0,
+            exp_base=2.0,
+            jitter=1.0,
+            http_status_codes=[429, 500, 502, 503, 504],
+        ),
+    )
 
 INSTRUCOES_PRINCIPAL = """\
 Você é o assistente virtual do Residencial Aurora e fala com o morador pelo
@@ -147,7 +172,7 @@ def agente_regulamento() -> LlmAgent:
     """Especialista em regulamento: responde consultando a tool, nunca de memória."""
     return LlmAgent(
         name="agente_regulamento",
-        model=config.MODELO,
+        model=_modelo(),
         description=(
             "Responde dúvidas sobre o regulamento interno do condomínio."
         ),
@@ -160,7 +185,7 @@ def agente_visitantes() -> LlmAgent:
     """Especialista em visitantes: autoriza entradas e lista autorizações."""
     return LlmAgent(
         name="agente_visitantes",
-        model=config.MODELO,
+        model=_modelo(),
         description=(
             "Autoriza a entrada de visitantes e lista as autorizações do morador."
         ),
@@ -173,7 +198,7 @@ def agente_reservas() -> LlmAgent:
     """Especialista em reservas: cria, cancela e consulta reservas das áreas."""
     return LlmAgent(
         name="agente_reservas",
-        model=config.MODELO,
+        model=_modelo(),
         description=(
             "Reserva e cancela áreas comuns e lista as reservas do morador."
         ),
@@ -201,7 +226,7 @@ def agente_principal() -> LlmAgent:
     """
     return LlmAgent(
         name="aurora",
-        model=config.MODELO,
+        model=_modelo(),
         description=(
             "Assistente virtual do Residencial Aurora; encaminha o morador ao"
             " especialista certo."

@@ -34,10 +34,12 @@ BASE = f"http://{config.HOST}:{config.PORT}"
 FALHAS: list[str] = []
 AVISOS: list[str] = []
 LOG: list[str] = []
+INICIO = time.time()
 
 
 def titulo(texto: str) -> None:
-    print(f"\n\033[1m{texto}\033[0m")
+    decorrido = time.time() - INICIO
+    print(f"\n\033[1m[{decorrido:6.1f}s] {texto}\033[0m")
     LOG.append(texto)
 
 
@@ -63,7 +65,7 @@ def avisar(descricao: str) -> None:
 
 
 def req(
-    metodo: str, caminho: str, corpo: dict | None = None, *, timeout: int = 180
+    metodo: str, caminho: str, corpo: dict | None = None, *, timeout: int = 300
 ) -> tuple[int, object]:
     dados = json.dumps(corpo).encode() if corpo is not None else None
     pedido = urllib.request.Request(
@@ -92,7 +94,11 @@ def criar_sessao(apartamento: str) -> str:
 
 def mensagem(session_id: str, texto: str) -> dict:
     status, corpo = req("POST", f"/sessoes/{session_id}/mensagens", {"texto": texto})
-    assert status == 200, f"mensagens devolveu {status}: {corpo}"
+    if status != 200:
+        raise RuntimeError(
+            f"mensagens devolveu {status}: {corpo}\n"
+            f"--- log da API ---\n{ultimas_linhas_do_log()}"
+        )
     return corpo
 
 
@@ -149,17 +155,34 @@ def restaurar() -> None:
     )
 
 
+LOG_API = RAIZ / "var" / "api.log"
+
+
+def ultimas_linhas_do_log(quantidade: int = 40) -> str:
+    """Final do log da API — é onde aparece o traceback de um 500."""
+    try:
+        linhas = LOG_API.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return "(log da API indisponível)"
+    relevantes = [linha for linha in linhas if "INFO:" not in linha]
+    return "\n".join(relevantes[-quantidade:])
+
+
 def subir_api() -> subprocess.Popen:
+    LOG_API.parent.mkdir(parents=True, exist_ok=True)
+    destino = LOG_API.open("w", encoding="utf-8")
     processo = subprocess.Popen(
         [sys.executable, "-m", "aurora.servidor"],
         cwd=RAIZ,
-        stdout=subprocess.PIPE,
+        stdout=destino,
         stderr=subprocess.STDOUT,
     )
     for _ in range(120):
         if processo.poll() is not None:
-            saida = processo.stdout.read().decode() if processo.stdout else ""
-            raise RuntimeError(f"A API morreu ao subir:\n{saida[-3000:]}")
+            destino.close()
+            raise RuntimeError(
+                f"A API morreu ao subir:\n{ultimas_linhas_do_log(60)}"
+            )
         try:
             status, _ = req("GET", "/apartamentos/101/reservas", timeout=3)
             if status == 200:

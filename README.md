@@ -251,11 +251,34 @@ cp .env.example .env
 | Variável | Obrigatória | Padrão | Para que serve |
 | --- | --- | --- | --- |
 | `GOOGLE_API_KEY` | sim | — | Chave do Google AI Studio. `GEMINI_API_KEY` também é aceita. |
-| `AURORA_MODELO` | não | `gemini-3.5-flash` | Modelo Gemini usado por todos os agentes. |
+| `AURORA_MODELO` | não | `gemini-3.5-flash-lite` | Modelo Gemini usado por todos os agentes. |
 | `AURORA_HOST` | não | `127.0.0.1` | Endereço em que a API escuta. |
 | `AURORA_PORT` | não | `8000` | Porta da API. |
 
 O `.env` não é versionado; o `.env.example` é, sem valores.
+
+### Sobre o modelo escolhido
+
+O padrão é `gemini-3.5-flash-lite`, e a escolha foi medida em 29/12/2026:
+
+| Modelo | Resultado |
+| --- | --- |
+| `gemini-3.5-flash` | respondia, mas com média de **40 s** por chamada (picos de 77 s) e `503 UNAVAILABLE` frequente |
+| `gemini-3.5-flash-lite` | **0,7 s** por chamada, estável |
+| `gemini-2.5-flash` | `404`, descontinuado para novos usuários |
+
+O fluxo do avaliador faz algumas dezenas de chamadas e cada mensagem atravessa
+mais de um agente, então a diferença decide entre uma avaliação de minutos e uma
+que estoura timeout. O que se pede ao modelo aqui é simples — escolher a tool,
+extrair parâmetros e transferir —, que é o caso de uso do `lite`. Se o modelo
+precisar mudar (os limites do AI Studio mudam com frequência, como o enunciado
+observa), basta definir `AURORA_MODELO`.
+
+Além disso, cada agente usa o modelo com **retry exponencial** (`_modelo()` em
+`src/aurora/agentes.py`: 6 tentativas, backoff até 30 s, nos status 429/500/502/503/504).
+O retry é da chamada HTTP do cliente, não da invocação: repetir a mensagem do
+morador duplicaria o evento da conversa, enquanto repetir a chamada ao provedor é
+inofensivo.
 
 ### Instalar
 

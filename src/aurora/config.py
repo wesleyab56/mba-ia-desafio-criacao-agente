@@ -38,10 +38,19 @@ if _CHAVE:
     os.environ.setdefault("GOOGLE_API_KEY", _CHAVE)
     os.environ.setdefault("GEMINI_API_KEY", _CHAVE)
 
-# Modelo Gemini usado por todos os agentes. O padrão é o mesmo que o ADK 2.17.1
-# adota quando nenhum modelo é informado; a variável existe para trocar de modelo
-# sem mexer no código, quando os limites do projeto no AI Studio mudarem.
-MODELO = os.getenv("AURORA_MODELO", "gemini-3.5-flash")
+# Modelo Gemini usado por todos os agentes.
+#
+# A escolha foi medida, não suposta: em 29/12/2026 o `gemini-3.5-flash` respondia
+# em média em 40 s (picos de 77 s) e devolvia `503 UNAVAILABLE` com frequência,
+# enquanto o `gemini-3.5-flash-lite` respondia em 0,7 s de forma estável. Como o
+# fluxo do avaliador faz algumas dezenas de chamadas e cada mensagem atravessa
+# mais de um agente, a diferença decide entre uma avaliação de minutos e uma que
+# estoura timeout. O trabalho pedido ao modelo aqui é simples — escolher a tool,
+# extrair parâmetros e transferir —, que é o caso de uso do lite.
+#
+# O enunciado prevê esta troca ("os limites mudam com frequência"), então o valor
+# é configurável por variável de ambiente, sem mexer no código.
+MODELO = os.getenv("AURORA_MODELO", "gemini-3.5-flash-lite")
 
 NOME_APP = "aurora_assistente"
 NOME_USUARIO = "morador"
