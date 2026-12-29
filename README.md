@@ -177,8 +177,8 @@ que a contagem de eventos é idêntica antes e depois.
 
 **Onde está.**
 
-- `src/aurora/agentes.py:40` — `INSTRUCOES_PRINCIPAL` não contém nenhum trecho do
-  regulamento. O principal (`src/aurora/agentes.py:196`) não tem tools e não
+- `src/aurora/agentes.py:65` — `INSTRUCOES_PRINCIPAL` não contém nenhum trecho do
+  regulamento. O principal (`src/aurora/agentes.py:221`) não tem tools e não
   recebe o documento.
 - `src/aurora/regulamento.py:167` — `indice()` fatia o regulamento em capítulos e
   artigos.

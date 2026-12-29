@@ -634,6 +634,53 @@ def passo_15() -> None:
                 infratoras.append(f"{especialista.name}.{tool.__name__}")
     checar(not infratoras, "nenhuma tool aceita apartamento como parâmetro", str(infratoras))
 
+    # README: as three seçoes exigidas e as referencias de arquivo:linha da seçao
+    # Garantias precisam apontar para codigo que existe de verdade — o avaliador
+    # confere exatamente isso, e uma referencia deslocada por uma ediçao posterior
+    # passa despercebida sem esta checagem.
+    texto_readme = (RAIZ / "README.md").read_text(encoding="utf-8")
+    for secao in ("## Arquitetura", "## Garantias", "## Como rodar"):
+        checar(secao in texto_readme, f"o README tem a seçao {secao!r}")
+
+    refs = re.findall(r"`(src/[\w/]+\.py):(\d+)`", texto_readme)
+    quebradas: list[str] = []
+    for caminho_ref, linha_ref in refs:
+        arquivo_ref = RAIZ / caminho_ref
+        if not arquivo_ref.exists():
+            quebradas.append(f"{caminho_ref} (arquivo inexistente)")
+            continue
+        total = len(arquivo_ref.read_text(encoding="utf-8").splitlines())
+        if int(linha_ref) > total:
+            quebradas.append(f"{caminho_ref}:{linha_ref} (arquivo tem {total} linhas)")
+    checar(
+        not quebradas,
+        f"as {len(refs)} referências arquivo:linha do README existem",
+        str(quebradas[:6]),
+    )
+
+    # E o simbolo nomeado ao lado de cada referencia precisa estar naquela linha.
+    deslocadas: list[str] = []
+    for caminho_ref, linha_ref, simbolo in re.findall(
+        r"`(src/[\w/]+\.py):(\d+)`\s*—\s*`?([A-Za-z_]\w*)`?", texto_readme
+    ):
+        if len(simbolo) < 4:
+            continue  # artigos e preposiçoes capturados pelo regex
+        arquivo_ref = RAIZ / caminho_ref
+        if not arquivo_ref.exists():
+            continue
+        linhas_ref = arquivo_ref.read_text(encoding="utf-8").splitlines()
+        n = int(linha_ref)
+        if not any(simbolo in l for l in linhas_ref[max(0, n - 1) : n + 3]):
+            real = next(
+                (i + 1 for i, l in enumerate(linhas_ref) if simbolo in l), None
+            )
+            deslocadas.append(f"{caminho_ref}:{linha_ref} {simbolo} (está na {real})")
+    checar(
+        not deslocadas,
+        "os símbolos citados no README estão nas linhas indicadas",
+        str(deslocadas[:6]),
+    )
+
 
 def main() -> int:
     print("\033[1m=== Verificação do fluxo do avaliador ===\033[0m")
